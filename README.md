@@ -1,155 +1,161 @@
 # kv
 
+The map operations Go's standard library leaves out, for typed `map[K]V`: pick, omit, invert, merge, filter, sorted keys and sorted iteration.
+
+[![tests](https://github.com/bold-minds/kv/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/bold-minds/kv/actions/workflows/test.yaml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/bold-minds/kv.svg)](https://pkg.go.dev/github.com/bold-minds/kv)
-[![Build](https://img.shields.io/github/actions/workflow/status/bold-minds/kv/test.yaml?branch=main&label=tests)](https://github.com/bold-minds/kv/actions/workflows/test.yaml)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/bold-minds/kv)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Map operations Go's stdlib leaves out — Pick, Omit, Invert, Merge, Filter, Sort — on typed `map[K]V`.**
+## Why
 
-Go 1.21's `maps` package gave you `Keys`, `Values`, `Clone`, `Copy`, `DeleteFunc`, `Equal`, and a few others. Useful, but missing most of what you actually reach for when shaping data: keep-these-keys, drop-these-keys, invert, merge with override, filter by predicate, sorted key extraction. `kv` is the rest of the Ruby-style map vocabulary for typed Go maps.
+The stdlib `maps` package gives you `Clone`, `Copy`, `DeleteFunc`, `Equal`, and iterator-returning `Keys`/`Values`. It has no keep-these-keys, drop-these-keys, invert, merge, or sorted traversal. `kv` adds them as plain generic functions on typed maps. Every function returns a new map or slice and leaves its input alone, except the explicit `*InPlace` variants. It uses only the standard library (`cmp`, `iter`, `maps`, `reflect`, `slices`); `reflect` is used only by `OmitValues`.
 
-```go
-// Pick a subset of keys
-trimmed := kv.Pick(user, "id", "email")
-
-// Merge with later maps overriding earlier
-final := kv.Merge(defaults, overrides, cliFlags)
-
-// Invert keys and values — K and V swap, return type is map[V]K
-byName := kv.Invert(byID) // map[int]string → map[string]int
-
-// Keys sorted in true numeric order
-keys := kv.SortedKeys(scores) // []int: [1, 2, 10, 20, 100]
-```
-
-## ✨ Why kv?
-
-- 🎯 **Operates on typed `map[K]V`** — no `map[string]any` bridge, no reflection in the hot path, full type safety at the call site.
-- 🧩 **Plain functions, not combinators** — every operation is a top-level generic function. Compose by nesting: `kv.Pick(kv.Omit(m, "password"), "id", "email")`.
-- 🔢 **Correct numeric sort** — `SortedKeys` / `SortedKeysDesc` use `cmp.Compare` via the `cmp.Ordered` constraint. A `map[int]T` sorts as `1, 2, 10, 20, 100`, not by codepoint.
-- 🛡️ **Immutable by default** — every function returns a new map or slice. Input is never mutated. Explicit `*InPlace` variants are available where in-place mutation is worth it.
-- 🪶 **Zero dependencies** — pure Go stdlib (`cmp`, `reflect`, `slices`). `reflect` is used only by `OmitValues` to permit non-comparable value types.
-
-## 📦 Installation
+## Install
 
 ```bash
 go get github.com/bold-minds/kv
 ```
 
-Requires Go 1.21 or later.
+Requires Go 1.23 or later (for `iter.Seq2`).
 
-## 🎯 Quick Start
+## Quick start
 
 ```go
 package main
 
 import (
-    "fmt"
+	"fmt"
 
-    "github.com/bold-minds/kv"
+	"github.com/bold-minds/kv"
 )
 
 func main() {
-    user := map[string]any{
-        "id":       42,
-        "email":    "alice@example.com",
-        "password": "redacted",
-        "role":     "admin",
-    }
+	user := map[string]any{
+		"id":       42,
+		"email":    "alice@example.com",
+		"password": "redacted",
+		"role":     "admin",
+	}
 
-    // Strip sensitive fields before logging
-    safe := kv.Omit(user, "password")
-    fmt.Println(safe)
+	// Strip sensitive fields before logging
+	fmt.Println(kv.Omit(user, "password"))
 
-    // Keep only whitelisted fields for a public API response
-    public := kv.Pick(user, "id", "email", "role")
-    fmt.Println(public)
+	// Keep only the fields a public API response may show
+	fmt.Println(kv.Pick(user, "id", "email"))
 
-    // Merge config layers — later maps override earlier
-    defaults := map[string]int{"retries": 3, "timeout": 30, "workers": 1}
-    overrides := map[string]int{"timeout": 60}
-    final := kv.Merge(defaults, overrides)
-    fmt.Println(final) // retries:3, timeout:60, workers:1
+	// Merge config layers; later maps override earlier ones
+	defaults := map[string]int{"retries": 3, "timeout": 30, "workers": 1}
+	overrides := map[string]int{"timeout": 60}
+	fmt.Println(kv.Merge(defaults, overrides))
 
-    // Sorted keys in true numeric order
-    scores := map[int]string{100: "a", 1: "b", 20: "c", 2: "d", 10: "e"}
-    fmt.Println(kv.SortedKeys(scores))
-    // → [1 2 10 20 100]
+	// Swap keys and values: map[int]string becomes map[string]int
+	byID := map[int]string{1: "alice", 2: "bob"}
+	fmt.Println(kv.Invert(byID)["bob"])
+
+	// Keys in numeric order, not string order
+	scores := map[int]string{100: "a", 1: "b", 20: "c", 2: "d", 10: "e"}
+	fmt.Println(kv.SortedKeys(scores))
+
+	// Range over entries in key order
+	var pairs []string
+	for k, v := range kv.SortedEntries(scores) {
+		pairs = append(pairs, fmt.Sprint(k, "=", v))
+	}
+	fmt.Println(pairs)
 }
 ```
 
-## 📚 API
+Output:
 
-### Map-shape operations (immutable)
+```
+map[email:alice@example.com id:42 role:admin]
+map[email:alice@example.com id:42]
+map[retries:3 timeout:60 workers:1]
+2
+[1 2 10 20 100]
+[1=b 2=d 10=e 20=c 100=a]
+```
 
-| Function | Purpose |
+## API
+
+All functions accept a nil map and treat it as empty.
+
+### New maps
+
+| Function | What it does |
 |---|---|
-| `Pick[K, V](m, keys...) map[K]V` | New map containing only the listed keys |
-| `Omit[K, V](m, keys...) map[K]V` | New map with the listed keys removed |
-| `OmitValues[K, V](m, values...) map[K]V` | New map with entries whose values match any of `values` removed (uses `reflect.DeepEqual`, so non-comparable V types are fine) |
-| `Invert[K, V comparable](m) map[V]K` | Swap keys and values; if duplicate values exist, one arbitrary winner |
-| `Merge[K, V](maps...) map[K]V` | Shallow merge; later values override |
-| `Filter[K, V](m, pred) map[K]V` | New map containing entries where `pred(k, v)` is true |
+| `Pick[K comparable, V any](m map[K]V, keys ...K) map[K]V` | Entries whose key is in `keys`. Missing keys are skipped. |
+| `Omit[K comparable, V any](m map[K]V, keys ...K) map[K]V` | Entries whose key is not in `keys`. |
+| `OmitValues[K comparable, V any](m map[K]V, values ...V) map[K]V` | Entries whose value is not `reflect.DeepEqual` to any of `values`, so `V` may hold slices or maps. O(len(m) × len(values)). NaN values cannot be matched; use `Filter`. |
+| `Invert[K, V comparable](m map[K]V) map[V]K` | Keys and values swapped. If several keys share a value, one of them wins, unspecified which. |
+| `Merge[K comparable, V any](maps ...map[K]V) map[K]V` | Union of all maps; for a key in several maps, the last one wins. Shallow. |
+| `Filter[K comparable, V any](m map[K]V, pred func(K, V) bool) map[K]V` | Entries for which `pred` returns true. |
+| `Values[K comparable, V any](m map[K]V, keys ...K) map[K]V` | Same as `Pick`, under a name that reads better for lookups. Compare `len` of the result with `len(keys)` to see whether any were missing. |
 
-### Map-shape operations (in place)
+### In place
 
-| Function | Purpose |
+Each deletes from `m` and returns `m`.
+
+| Function | What it does |
 |---|---|
-| `PickInPlace[K, V](m, keys...) map[K]V` | Delete every key not in `keys` from `m`, return `m` |
-| `OmitInPlace[K, V](m, keys...) map[K]V` | Delete the listed keys from `m`, return `m` |
-| `FilterInPlace[K, V](m, pred) map[K]V` | Delete entries where `pred(k, v)` is false, return `m` |
+| `PickInPlace[K comparable, V any](m map[K]V, keys ...K) map[K]V` | Deletes every key not in `keys`. |
+| `OmitInPlace[K comparable, V any](m map[K]V, keys ...K) map[K]V` | Deletes the listed keys. |
+| `FilterInPlace[K comparable, V any](m map[K]V, pred func(K, V) bool) map[K]V` | Deletes entries for which `pred` returns false: the opposite polarity of `maps.DeleteFunc`. |
 
-`FilterInPlace` is the "keep where true" dual of stdlib `maps.DeleteFunc` (which is "delete where true"). Pick whichever polarity reads better at the call site.
+### Keys and values
 
-### Key extraction
-
-| Function | Purpose |
+| Function | What it does |
 |---|---|
-| `Keys[K, V](m) []K` | All keys, unspecified order |
-| `SortedKeys[K cmp.Ordered, V](m) []K` | Ascending order via `cmp.Compare` |
-| `SortedKeysDesc[K cmp.Ordered, V](m) []K` | Descending order |
-| `SortedKeysFunc[K, V](m, cmp func(a, b K) int) []K` | Custom comparator (for key types that aren't `cmp.Ordered`, e.g. `bool`, custom structs) |
-| `FilteredKeys[K, V](m, pred) []K` | Keys where `pred(k, v)` is true |
+| `Keys[K comparable, V any](m map[K]V) []K` | Every key, unspecified order. |
+| `FilteredKeys[K comparable, V any](m map[K]V, pred func(K, V) bool) []K` | Keys for which `pred` returns true, unspecified order. |
+| `SortedKeys[K cmp.Ordered, V any](m map[K]V) []K` | Keys in ascending order, compared with `cmp.Compare`. |
+| `SortedKeysDesc[K cmp.Ordered, V any](m map[K]V) []K` | Keys in descending order. |
+| `SortedKeysFunc[K comparable, V any](m map[K]V, cmpFn func(a, b K) int) []K` | Keys sorted by `cmpFn`, for key types that are not `cmp.Ordered`. `cmpFn` must not be nil. |
+| `ValueOr[K comparable, V any](m map[K]V, key K, def V) V` | `m[key]`, or `def` if `key` is absent. |
 
-### Value extraction
+### Ordered iteration
 
-| Function | Purpose |
+Go randomizes the order of `for range` over a map, so a "sorted map" cannot exist. These functions return an `iter.Seq2` instead, which yields the entries in key order:
+
+```go
+for k, v := range kv.SortedEntries(m) {
+	fmt.Println(k, "=", v)
+}
+```
+
+| Function | What it does |
 |---|---|
-| `Value[K, V](m, key) V` | `m[key]` or zero |
-| `ValueOr[K, V](m, key, def) V` | `m[key]` or caller default |
-| `Values[K, V](m, keys...) map[K]V` | Subset of `m` consisting of the supplied keys that exist. Returns a map (not a slice), preserving key↔value correspondence and making missing keys detectable. |
+| `SortedEntries[K cmp.Ordered, V any](m map[K]V) iter.Seq2[K, V]` | Entries in ascending key order. |
+| `SortedEntriesDesc[K cmp.Ordered, V any](m map[K]V) iter.Seq2[K, V]` | Entries in descending key order. |
+| `SortedEntriesFunc[K comparable, V any](m map[K]V, cmpFn func(a, b K) int) iter.Seq2[K, V]` | Entries in the order `cmpFn` defines. `cmpFn` must not be nil. |
 
-## 🔍 How sorting works
+The keys are sorted once when iteration starts; breaking out of the loop early stops the iteration there.
 
-`SortedKeys` / `SortedKeysDesc` take `K cmp.Ordered`, so they accept any built-in ordered type: strings, all integer widths, and both float types. Sorting goes through `cmp.Compare`, which produces deterministic ordering even for `NaN` (NaN sorts before every non-NaN value).
+### How sorting works
 
-For key types that are `comparable` but not `cmp.Ordered` — `bool`, custom structs, pointers, arrays — use `SortedKeysFunc` with your own comparator.
+`cmp.Ordered` covers strings, every integer width and both float types, so a `map[int]T` sorts as `1, 2, 10, 20, 100`. `cmp.Compare` puts NaN before every other value, so `SortedKeys` and `SortedEntries` yield NaN keys first and the `Desc` variants yield them last. For `bool`, struct, pointer or array keys, use the `Func` variants with your own comparator.
 
-## 🧭 `kv` vs `dig` vs stdlib `maps`
+## kv, dig, or stdlib `maps`
 
 | Use case | Reach for |
 |---|---|
-| Walk `map[string]any` / `map[any]any` / `[]any` from `json.Unmarshal` | [`bold-minds/dig`](https://github.com/bold-minds/dig) |
-| Pick/omit/invert/merge/filter on typed `map[K]V` | `kv` (this library) |
-| `Clone`, `Copy`, `DeleteFunc`, `Equal` | stdlib `maps` |
-| Sorted keys of a typed map | `kv.SortedKeys(m)` |
+| Walk the `map[string]any` / `[]any` trees from `json.Unmarshal` | [`bold-minds/dig`](https://github.com/bold-minds/dig) |
+| Pick, omit, invert, merge, filter or sort a typed `map[K]V` | `kv` |
+| `Clone`, `Copy`, `DeleteFunc`, `Equal`, iterator `Keys`/`Values` | stdlib `maps` |
 
-`kv` and `dig` operate on different data shapes and are complementary — it's normal to import both.
+## Non-goals
 
-## 🔗 Related bold-minds libraries
+- **No nested maps.** `kv` works on the top level of one map. Use [`bold-minds/dig`](https://github.com/bold-minds/dig) for nested data.
+- **No `Must*` variants.** Missing keys give an empty result or the default you pass.
+- **No reflection beyond `OmitValues`**, which uses `reflect.DeepEqual` so `V` may be non-comparable.
 
-- [`bold-minds/dig`](https://github.com/bold-minds/dig) — nested-data navigation for `map[string]any` / `map[any]any` / `[]any`.
-- [`bold-minds/each`](https://github.com/bold-minds/each) — slice operations like find/filter/group.
-- [`bold-minds/list`](https://github.com/bold-minds/list) — set operations (union, intersect, difference) on slices. Useful on the results of `Keys`.
-- [`bold-minds/to`](https://github.com/bold-minds/to) — safe type conversion, for coercing extracted values.
+## Related bold-minds packages
 
-## 🚫 Non-goals
+- [`bold-minds/dig`](https://github.com/bold-minds/dig): navigation through `map[string]any` / `map[any]any` / `[]any`.
+- [`bold-minds/each`](https://github.com/bold-minds/each): slice operations such as find, filter and group.
+- [`bold-minds/list`](https://github.com/bold-minds/list): set operations on slices; useful on the result of `Keys`.
+- [`bold-minds/to`](https://github.com/bold-minds/to): safe type conversion for extracted values.
 
-- **No nested-map walker.** `kv` intentionally does not descend into nested maps or slices. That's [`bold-minds/dig`](https://github.com/bold-minds/dig)'s job. If you need both, import both.
-- **No `Must*` variants.** Every function either returns a zero/empty result on missing data or accepts a caller-supplied default.
-- **No reflection-based introspection.** The only use of `reflect` is `DeepEqual` inside `OmitValues`, to permit non-comparable V types. Everything else is plain generics.
-- **No cycles.** `kv` operates on the top level of a single map — there's nothing to cycle through.
+## License
 
-## 📄 License
-
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

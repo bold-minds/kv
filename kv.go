@@ -1,6 +1,6 @@
-// Package kv provides ergonomic operations on typed Go maps:
-// pick/omit/invert keys, merge, sort keys, filter, and extract values
-// with caller-supplied defaults.
+// Package kv provides the map operations Go's standard library leaves
+// out, for typed map[K]V: pick, omit, invert, merge, filter, sorted keys
+// and sorted iteration, and lookups with caller-supplied defaults.
 //
 // Every function operates directly on typed map[K]V — no type-erased
 // bridge, no reflection except where explicitly needed for non-

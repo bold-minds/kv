@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-08
+
+No change to the exported API or its behavior.
+
+### Changed
+- README: an "Ordered iteration" section for `SortedEntries`, `SortedEntriesDesc` and `SortedEntriesFunc`; every exported function listed with its real signature; the quick start compiles and prints the output shown.
+- CI: the shared bold-minds workflow. Tests run on Linux, macOS and Windows with Go 1.23 (the `go.mod` floor) and the latest stable Go, with the race detector on Linux, an 80% coverage floor, golangci-lint v2, govulncheck and CodeQL. Actions are pinned to commit SHAs.
+- Shared `.golangci.yml`, `dependabot.yml` and `scripts/validate.sh`.
+
+### Fixed
+- README: the minimum Go version is 1.23 (it said 1.21).
+- README and the 0.2.0 entry below listed a `Value` function. It was removed before 0.2.0 was tagged and has never been in a release; use `m[k]` or `ValueOr`.
+- README: what the stdlib `maps` package provides, and the list of standard-library imports (`iter` and `maps` were missing).
+
+### Removed
+- GitHub admin setup script and checklist (`scripts/github-oss-setup.sh`, `.github/oss_setup.md`).
+
 ## [0.3.0] — 2026-04-05
 
 ### Added
@@ -60,7 +77,7 @@ significant allocation overhead. See the bug fixes below.
 | `GetKeys(m, SortDesc())` | `SortedKeysDesc(m)` |
 | `GetKeys(m, Filter(fn))` | `FilteredKeys(m, fn)` |
 | `GetKeys(m, Omit("b"))` | `FilteredKeys(m, func(k, _) bool { return k != "b" })` |
-| `GetValue(m, k)` | `Value(m, k)` |
+| `GetValue(m, k)` | `m[k]` (zero value on a missing key) |
 | `GetValueOr(m, k, def)` | `ValueOr(m, k, def)` |
 | `GetValues(m, "a", "c") []V` | `Values(m, "a", "c") map[K]V` — return type changed |
 
@@ -68,7 +85,7 @@ significant allocation overhead. See the bug fixes below.
 - `Pick`, `Omit`, `OmitValues`, `Invert`, `Merge`, `Filter` — immutable map-shape ops.
 - `PickInPlace`, `OmitInPlace`, `FilterInPlace` — explicit in-place variants.
 - `Keys`, `SortedKeys`, `SortedKeysDesc`, `SortedKeysFunc`, `FilteredKeys`.
-- `Value`, `ValueOr`, `Values`.
+- `ValueOr`, `Values`.
 - Benchmarks covering Pick, Omit, Merge, SortedKeys, Invert at sizes 10 / 1k / 100k.
 
 #### Removed
@@ -90,7 +107,7 @@ significant allocation overhead. See the bug fixes below.
 - Added tests for nil-map tolerance across every read-only function.
 - Added tests for non-comparable `OmitValues`, duplicate-value `Invert`, and `SortedKeysFunc` on `bool` keys.
 
-## [0.1.0] — Initial release (superseded by 0.2.0)
+## [0.1.0] — 2026-04-05 (superseded by 0.2.0)
 
 ### Added
 - `NewMap[K, V](m map[K]V, opts ...MapOption) map[K]V` — produce a new map with the given options applied in order.
