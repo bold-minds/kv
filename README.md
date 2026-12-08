@@ -3,6 +3,7 @@
 The map operations Go's standard library leaves out, for typed `map[K]V`: pick, omit, invert, merge, filter, sorted keys and sorted iteration.
 
 [![tests](https://github.com/bold-minds/kv/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/bold-minds/kv/actions/workflows/test.yaml)
+[![coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/clairevnext/529eb6b950984a830952a26813b4ff5e/raw/coverage.json)](https://github.com/bold-minds/kv/actions/workflows/test.yaml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/bold-minds/kv.svg)](https://pkg.go.dev/github.com/bold-minds/kv)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
